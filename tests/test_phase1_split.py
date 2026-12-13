@@ -6,38 +6,18 @@ Needs data/reference.json (run `python -m scripts.reference` first).
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 import torch
 
 from pipeline.kv_cache import CacheStore
 from pipeline.local import LocalPipeline
 from pipeline.model_split import Stage, greedy, load_weights
-
-REF_PATH = Path(__file__).resolve().parent.parent / "data" / "reference.json"
-
-
-@pytest.fixture(scope="session")
-def reference():
-    if not REF_PATH.exists():
-        pytest.skip("data/reference.json missing: run `python -m scripts.reference`")
-    return json.loads(REF_PATH.read_text())["records"]
+from tests.conftest import explain_mismatch as _explain_mismatch
 
 
 @pytest.fixture(scope="session")
 def pipe():
     return LocalPipeline()
-
-
-def _explain_mismatch(rec, got):
-    i = next(i for i, (a, b) in enumerate(zip(rec["output_ids"], got)) if a != b)
-    return (
-        f"prompt {rec['prompt']!r}: first mismatch at token {i} "
-        f"(expected {rec['output_ids'][i]}, got {got[i]}); "
-        f"reference top-2 logit gap there = {rec['top2_margins'][i]:.4g}"
-    )
 
 
 def test_stage_weights_are_split():

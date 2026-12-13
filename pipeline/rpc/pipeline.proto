@@ -1,0 +1,82 @@
+// Messages between client, coordinator and the two pipeline workers (proposal §6.2).
+// Regenerate the Python code with:  ./scripts/gen_proto.sh
+syntax = "proto3";
+
+package pipeline;
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  PREFILL = 1;  // step 0: run the prompt, create the request's cache
+  DECODE = 2;   // step s >= 1: run one token, extend the cache
+  REPLAY = 3;   // rebuild the cache after a crash; replaces any existing entry
+  RELEASE = 4;  // request finished: free its cache
+}
+
+enum Status {
+  OK = 0;
+  BUSY = 1;          // input queue full: retry later with backoff
+  OUT_OF_ORDER = 2;  // step > expected: a gap; see expected_step
+  STALE_EPOCH = 3;   // message addressed to an older incarnation of this worker
+  DUPLICATE = 4;     // step < expected and no cached reply for it: discarded
+  CACHE_MISS = 5;    // unknown request (evicted or worker restarted): replay it
+  ERROR = 6;
+}
+
+// A raw tensor: float32 activations sent as bytes (tensor.numpy().tobytes()).
+message Tensor {
+  bytes data = 1;
+  repeated int64 shape = 2;
+  string dtype = 3;
+}
+
+message StepRequest {
+  string request_id = 1;
+  int64 step = 2;
+  int64 epoch = 3;            // epoch of the receiving worker
+  Kind kind = 4;
+  repeated int64 token_ids = 5;  // payload to Worker A
+  Tensor activations = 6;        // payload to Worker B
+}
+
+message StepReply {
+  Status status = 1;
+  int64 epoch = 2;            // the worker's current epoch
+  int64 step = 3;
+  Tensor activations = 4;     // from Worker A
+  int64 next_token = 5;       // from Worker B
+  int64 expected_step = 6;    // set on OUT_OF_ORDER / DUPLICATE
+  string detail = 7;
+}
+
+message HeartbeatRequest {}
+
+message HeartbeatReply {
+  int64 epoch = 1;
+  int32 stage = 2;
+  int32 queue_len = 3;        // steps waiting or running
+  int32 num_requests = 4;     // live KV-cache entries
+  int64 cache_bytes = 5;
+}
+
+service Worker {
+  rpc Step(StepRequest) returns (StepReply);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatReply);
+}
+
+// ---- client <-> coordinator ----
+
+message GenerateRequest {
+  repeated int64 prompt_ids = 1;
+  int32 max_new_tokens = 2;
+}
+
+message GenerateEvent {
+  string request_id = 1;
+  int64 step = 2;
+  int64 token_id = 3;
+}
+
+service Coordinator {
+  // Streams one event per generated token, each (request_id, step) exactly once.
+  rpc Generate(GenerateRequest) returns (stream GenerateEvent);
+}
