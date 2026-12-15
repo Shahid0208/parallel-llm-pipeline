@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 import signal
 import threading
 import time
@@ -56,12 +57,21 @@ class WorkerServicer(pb_grpc.WorkerServicer):
         self.expected_step: dict[str, int] = {}
         self.last_reply: dict[str, pb.StepReply] = {}
 
-        self._compute = threading.Lock()  # one model computation at a time; also guards the dicts
-        self._pending = 0  # steps waiting for or holding _compute
+        # The input queue. One compute thread takes jobs from it in order and is
+        # the only thread that touches the model, the caches and the dicts above.
+        # A single calling thread also lets PyTorch reuse one set of intra-op
+        # threads; calling it from many gRPC threads made every step ~2x slower.
+        self._jobs: queue.SimpleQueue = queue.SimpleQueue()
+        self._pending = 0  # counted jobs queued or running
         self._pending_lock = threading.Lock()
 
+        self.busy_seconds = 0.0  # time inside the model (for worker idle time, E3)
+        self.steps_done = 0
+        self.t_start = time.perf_counter()
+
         self._stop = threading.Event()
-        threading.Thread(target=self._evict_loop, daemon=True).start()
+        threading.Thread(target=self._compute_loop, daemon=True, name="compute").start()
+        threading.Thread(target=self._evict_loop, daemon=True, name="evict").start()
 
     # ---- RPCs ------------------------------------------------------------
 
@@ -72,6 +82,9 @@ class WorkerServicer(pb_grpc.WorkerServicer):
             queue_len=self._pending,
             num_requests=len(self.caches),
             cache_bytes=self.caches.total_bytes(),
+            busy_seconds=self.busy_seconds,
+            steps_done=self.steps_done,
+            uptime_seconds=time.perf_counter() - self.t_start,
         )
 
     def Step(self, req: pb.StepRequest, context) -> pb.StepReply:
@@ -84,18 +97,26 @@ class WorkerServicer(pb_grpc.WorkerServicer):
                 if self._pending >= self.queue_cap:
                     return self._reply(req, pb.BUSY)
                 self._pending += 1
-        try:
-            with self._compute:
-                return self._handle(req)
-        except Exception as e:  # never let one bad request kill the worker
-            log.exception("step failed: %s step=%d", req.request_id, req.step)
-            return self._reply(req, pb.ERROR, detail=repr(e))
-        finally:
-            if counted:
-                with self._pending_lock:
-                    self._pending -= 1
+        fut: futures.Future = futures.Future()
+        self._jobs.put((self._handle, req, fut, counted))
+        return fut.result()
 
-    # ---- step logic (called with _compute held) --------------------------
+    def _compute_loop(self) -> None:
+        while True:
+            fn, arg, fut, counted = self._jobs.get()
+            if fn is None:
+                return
+            try:
+                fut.set_result(fn(arg))
+            except Exception as e:  # never let one bad request kill the worker
+                log.exception("job failed")
+                fut.set_result(self._reply(arg, pb.ERROR, detail=repr(e)) if arg is not None else None)
+            finally:
+                if counted:
+                    with self._pending_lock:
+                        self._pending -= 1
+
+    # ---- step logic (runs on the compute thread only) --------------------
 
     def _handle(self, req: pb.StepRequest) -> pb.StepReply:
         rid, step = req.request_id, req.step
@@ -148,6 +169,14 @@ class WorkerServicer(pb_grpc.WorkerServicer):
         return self._reply(req, pb.DUPLICATE, expected_step=expected)
 
     def _run(self, req: pb.StepRequest, cache) -> pb.StepReply:
+        t0 = time.perf_counter()
+        try:
+            return self._compute_step(req, cache)
+        finally:
+            self.busy_seconds += time.perf_counter() - t0
+            self.steps_done += 1
+
+    def _compute_step(self, req: pb.StepRequest, cache) -> pb.StepReply:
         if self.stage_no == 1:
             if not req.token_ids:
                 raise ValueError("stage 1 needs token_ids")
@@ -170,19 +199,22 @@ class WorkerServicer(pb_grpc.WorkerServicer):
 
     def _evict_loop(self) -> None:
         while not self._stop.wait(5.0):
-            with self._compute:
-                for rid in self.caches.evict_idle():
-                    self.expected_step.pop(rid, None)
-                    self.last_reply.pop(rid, None)
-                    log.info("evicted idle request %s", rid)
+            self._jobs.put((self._evict_idle, None, futures.Future(), False))
+
+    def _evict_idle(self, _) -> None:
+        for rid in self.caches.evict_idle():
+            self.expected_step.pop(rid, None)
+            self.last_reply.pop(rid, None)
+            log.info("evicted idle request %s", rid)
 
     def stop(self) -> None:
         self._stop.set()
+        self._jobs.put((None, None, None, False))
 
 
 def serve(stage: int, port: int, epoch: int, queue_cap: int, idle_timeout_s: float, host: str = "0.0.0.0"):
     servicer = WorkerServicer(stage, epoch, queue_cap, idle_timeout_s)
-    # Threads: up to queue_cap steps can block on the model; the extra threads keep
+    # Handler threads: up to queue_cap wait on queued steps; the extra threads keep
     # heartbeats and BUSY replies flowing while the queue is full.
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=queue_cap + 8), options=GRPC_OPTIONS)
     pb_grpc.add_WorkerServicer_to_server(servicer, server)

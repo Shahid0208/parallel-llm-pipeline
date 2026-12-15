@@ -56,6 +56,9 @@ message HeartbeatReply {
   int32 queue_len = 3;        // steps waiting or running
   int32 num_requests = 4;     // live KV-cache entries
   int64 cache_bytes = 5;
+  double busy_seconds = 6;    // total time spent in model computation since start
+  int64 steps_done = 7;       // model computations since start
+  double uptime_seconds = 8;
 }
 
 service Worker {
