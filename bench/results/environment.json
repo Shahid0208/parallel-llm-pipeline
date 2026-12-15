@@ -1,0 +1,10 @@
+{
+ "time": "2026-12-15 12:07:26",
+ "machine": "x86_64",
+ "processor": "",
+ "cpu_count": 16,
+ "python": "3.12.16",
+ "torch": "2.15.0+cpu",
+ "torch_threads_per_worker": 4,
+ "cpu_model": "13th Gen Intel(R) Core(TM) i7-13620H"
+}

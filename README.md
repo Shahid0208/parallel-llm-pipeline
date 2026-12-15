@@ -82,6 +82,26 @@ Measured on one 16-core laptop (CPU, 4 torch threads per worker):
 | 8 concurrent requests | ~59 tok/s total; Worker B 99 % busy (bottleneck: LM head) |
 | Worker crash | detected in ~0.02 s during a request (~1.5 s idle via heartbeats); restart ~2.0 s; replay < 0.1 s |
 
+## Phase 6: benchmarks (done)
+
+```bash
+.venv/bin/python -m bench.run all     # E1, E2, E4, E5, E6, 5 runs each (~15 min)
+.venv/bin/python -m bench.plot        # figures -> report/figures/, tables -> bench/results/summary.md
+# two machines for E1: start a worker on each, then
+.venv/bin/python -m bench.run e1 --a hostA:50051 --b hostB:50052
+```
+
+Raw rows are in `bench/results/*.csv`; the full tables are in
+[bench/results/summary.md](bench/results/summary.md). Headline numbers (one 16-core laptop, CPU):
+
+| Experiment | Result |
+|---|---|
+| E1 baseline vs pipeline | 17.9 ms/token single process → 24.6 ms/token over gRPC (+37 %); TTFT 24 → 42 ms |
+| E2 concurrency | 41 tok/s at 1 request → 56 tok/s at 2+; Worker B saturates (99 % busy), so latency grows linearly after that |
+| E4 communication | 3,072 B of activations per decode step, 6,281 B on the wire (activations cross twice via the coordinator) |
+| E5 recovery | ~2.1 s client stall, almost all of it restarting the process; detection 12–24 ms, replay 55–82 ms |
+| E6 overload | 6 req/s offered vs ~3 req/s capacity: 39–50 % rejected in ~0.03 ms; bigger queue = fewer rejections but 4× the p95 latency; memory flat |
+
 ## Status
 
 - [x] Phase 0 – environment, layout, pinned versions
@@ -90,6 +110,6 @@ Measured on one 16-core laptop (CPU, 4 torch threads per worker):
 - [x] Phase 3 – concurrency, step/epoch rules
 - [x] Phase 4 – heartbeats, restart, replay (tests 4, 5, 6)
 - [x] Phase 5 – bounded queues, backpressure (test 7)
-- [ ] Phase 6 – benchmarks E1–E6
+- [x] Phase 6 – benchmarks E1, E2, E4, E5, E6 (E3 needs Phase 7)
 - [ ] Phase 7 – micro-batching (stretch)
 - [ ] Phase 8 – report, demo
