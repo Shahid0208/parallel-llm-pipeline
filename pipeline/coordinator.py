@@ -273,7 +273,7 @@ class Coordinator:
                 continue
             misses += 1
             if misses >= self.heartbeat_misses and not self._closed.is_set():
-                log.warning("stage %d: %d heartbeats missed", stage, misses)
+                log.info("stage %d: %d heartbeats missed", stage, misses)
                 try:
                     self._recover_stage(stage, epoch, "heartbeat")
                 except RecoveryFailed as e:
