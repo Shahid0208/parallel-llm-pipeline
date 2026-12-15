@@ -55,14 +55,41 @@ Step numbering: step 0 = PREFILL (prompt → first token); step s ≥ 1 = DECODE
 `REPLAY` at step s rebuilds the cache with prompt + tokens 0..s−2, so DECODE s runs next exactly as
 it would have without a crash.
 
+## Phases 3–5: concurrency, fault tolerance, backpressure (done)
+
+```bash
+.venv/bin/python -m scripts.demo_crash                    # kill Worker B after token 20, watch it recover
+.venv/bin/python -m scripts.demo_crash --stage 1 --at 35  # kill Worker A instead
+```
+
+- **Concurrency.** One thread per request in the coordinator; each request has its own caches on
+  both workers. Each worker runs the model on one dedicated compute thread fed by its input queue
+  (calling PyTorch from many gRPC threads made every step about twice as slow).
+- **Failure detection.** Heartbeat every 500 ms per worker; 3 misses = failed. An RPC that cannot
+  reach a worker triggers the same check at once.
+- **Recovery.** The failed worker is SIGKILLed and restarted with epoch + 1 (one restart per
+  failure, however many requests notice it). Every affected request replays itself on both stages
+  and continues; tokens already delivered are never sent again.
+- **Backpressure.** Worker queue (default 8) answers BUSY when full; the coordinator backs off
+  10 ms, 20 ms, 40 ms, … (max 160 ms). The coordinator admits at most `--max-inflight` requests
+  (default 8) and rejects more with `RESOURCE_EXHAUSTED`.
+
+Measured on one 16-core laptop (CPU, 4 torch threads per worker):
+
+| | Result |
+|---|---|
+| 1 request | ~45 tok/s |
+| 8 concurrent requests | ~59 tok/s total; Worker B 99 % busy (bottleneck: LM head) |
+| Worker crash | detected in ~0.02 s during a request (~1.5 s idle via heartbeats); restart ~2.0 s; replay < 0.1 s |
+
 ## Status
 
 - [x] Phase 0 – environment, layout, pinned versions
 - [x] Phase 1 – split + replay match reference (20 prompts × 50 tokens)
 - [x] Phase 2 – gRPC workers + coordinator, one request at a time (worker step/epoch rules already tested)
-- [ ] Phase 3 – concurrency, step/epoch rules
-- [ ] Phase 4 – heartbeats, restart, replay
-- [ ] Phase 5 – bounded queues, backpressure
+- [x] Phase 3 – concurrency, step/epoch rules
+- [x] Phase 4 – heartbeats, restart, replay (tests 4, 5, 6)
+- [x] Phase 5 – bounded queues, backpressure (test 7)
 - [ ] Phase 6 – benchmarks E1–E6
 - [ ] Phase 7 – micro-batching (stretch)
 - [ ] Phase 8 – report, demo
