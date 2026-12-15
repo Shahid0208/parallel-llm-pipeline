@@ -116,6 +116,21 @@ own cache, so caches of different lengths need no padding. No protocol change: e
 sends its own messages, so batching saves compute, not per-message overhead. Batched decoding
 gives exactly the reference tokens (tested at batch 4, 8 and 20), and crash recovery is unchanged.
 
+## Phase 8: report and demo (done)
+
+The final report is [report/report.pdf](report/report.pdf). It covers the design, correctness
+tests 1–7, experiments E1–E6 with figures and analysis, and differences from the proposal.
+Its source is [report/report.md](report/report.md).
+
+```bash
+.venv/bin/python report/build.py                                   # report.md -> report.pdf
+.venv/bin/python -m scripts.demo_crash --concurrent 5 --max-batch 4  # live demo
+```
+
+The demo streams one request while 5 others run alongside it. It kills Worker B after token 20
+(`--stage 1` kills Worker A) and prints the detection, restart and replay times. It then checks
+every output against the single-process reference.
+
 ## Status
 
 - [x] Phase 0 – environment, layout, pinned versions
@@ -126,4 +141,4 @@ gives exactly the reference tokens (tested at batch 4, 8 and 20), and crash reco
 - [x] Phase 5 – bounded queues, backpressure (test 7)
 - [x] Phase 6 – benchmarks E1–E6
 - [x] Phase 7 – micro-batching (stretch goal)
-- [ ] Phase 8 – report, demo
+- [x] Phase 8 – report, demo
