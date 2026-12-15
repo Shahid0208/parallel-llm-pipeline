@@ -24,17 +24,17 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1bpipeline/rpc/pipeline.proto\x12\x08pipeline\"4\n\x06Tensor\x12\x0c\n\x04\x64\x61ta\x18\x01 \x01(\x0c\x12\r\n\x05shape\x18\x02 \x03(\x03\x12\r\n\x05\x64type\x18\x03 \x01(\t\"\x96\x01\n\x0bStepRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0c\n\x04step\x18\x02 \x01(\x03\x12\r\n\x05\x65poch\x18\x03 \x01(\x03\x12\x1c\n\x04kind\x18\x04 \x01(\x0e\x32\x0e.pipeline.Kind\x12\x11\n\ttoken_ids\x18\x05 \x03(\x03\x12%\n\x0b\x61\x63tivations\x18\x06 \x01(\x0b\x32\x10.pipeline.Tensor\"\xac\x01\n\tStepReply\x12 \n\x06status\x18\x01 \x01(\x0e\x32\x10.pipeline.Status\x12\r\n\x05\x65poch\x18\x02 \x01(\x03\x12\x0c\n\x04step\x18\x03 \x01(\x03\x12%\n\x0b\x61\x63tivations\x18\x04 \x01(\x0b\x32\x10.pipeline.Tensor\x12\x12\n\nnext_token\x18\x05 \x01(\x03\x12\x15\n\rexpected_step\x18\x06 \x01(\x03\x12\x0e\n\x06\x64\x65tail\x18\x07 \x01(\t\"\x12\n\x10HeartbeatRequest\"\xae\x01\n\x0eHeartbeatReply\x12\r\n\x05\x65poch\x18\x01 \x01(\x03\x12\r\n\x05stage\x18\x02 \x01(\x05\x12\x11\n\tqueue_len\x18\x03 \x01(\x05\x12\x14\n\x0cnum_requests\x18\x04 \x01(\x05\x12\x13\n\x0b\x63\x61\x63he_bytes\x18\x05 \x01(\x03\x12\x14\n\x0c\x62usy_seconds\x18\x06 \x01(\x01\x12\x12\n\nsteps_done\x18\x07 \x01(\x03\x12\x16\n\x0euptime_seconds\x18\x08 \x01(\x01\"=\n\x0fGenerateRequest\x12\x12\n\nprompt_ids\x18\x01 \x03(\x03\x12\x16\n\x0emax_new_tokens\x18\x02 \x01(\x05\"C\n\rGenerateEvent\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0c\n\x04step\x18\x02 \x01(\x03\x12\x10\n\x08token_id\x18\x03 \x01(\x03*N\n\x04Kind\x12\x14\n\x10KIND_UNSPECIFIED\x10\x00\x12\x0b\n\x07PREFILL\x10\x01\x12\n\n\x06\x44\x45\x43ODE\x10\x02\x12\n\n\x06REPLAY\x10\x03\x12\x0b\n\x07RELEASE\x10\x04*g\n\x06Status\x12\x06\n\x02OK\x10\x00\x12\x08\n\x04\x42USY\x10\x01\x12\x10\n\x0cOUT_OF_ORDER\x10\x02\x12\x0f\n\x0bSTALE_EPOCH\x10\x03\x12\r\n\tDUPLICATE\x10\x04\x12\x0e\n\nCACHE_MISS\x10\x05\x12\t\n\x05\x45RROR\x10\x06\x32\x7f\n\x06Worker\x12\x32\n\x04Step\x12\x15.pipeline.StepRequest\x1a\x13.pipeline.StepReply\x12\x41\n\tHeartbeat\x12\x1a.pipeline.HeartbeatRequest\x1a\x18.pipeline.HeartbeatReply2O\n\x0b\x43oordinator\x12@\n\x08Generate\x12\x19.pipeline.GenerateRequest\x1a\x17.pipeline.GenerateEvent0\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1bpipeline/rpc/pipeline.proto\x12\x08pipeline\"4\n\x06Tensor\x12\x0c\n\x04\x64\x61ta\x18\x01 \x01(\x0c\x12\r\n\x05shape\x18\x02 \x03(\x03\x12\r\n\x05\x64type\x18\x03 \x01(\t\"\x96\x01\n\x0bStepRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0c\n\x04step\x18\x02 \x01(\x03\x12\r\n\x05\x65poch\x18\x03 \x01(\x03\x12\x1c\n\x04kind\x18\x04 \x01(\x0e\x32\x0e.pipeline.Kind\x12\x11\n\ttoken_ids\x18\x05 \x03(\x03\x12%\n\x0b\x61\x63tivations\x18\x06 \x01(\x0b\x32\x10.pipeline.Tensor\"\xac\x01\n\tStepReply\x12 \n\x06status\x18\x01 \x01(\x0e\x32\x10.pipeline.Status\x12\r\n\x05\x65poch\x18\x02 \x01(\x03\x12\x0c\n\x04step\x18\x03 \x01(\x03\x12%\n\x0b\x61\x63tivations\x18\x04 \x01(\x0b\x32\x10.pipeline.Tensor\x12\x12\n\nnext_token\x18\x05 \x01(\x03\x12\x15\n\rexpected_step\x18\x06 \x01(\x03\x12\x0e\n\x06\x64\x65tail\x18\x07 \x01(\t\"\x12\n\x10HeartbeatRequest\"\xc4\x01\n\x0eHeartbeatReply\x12\r\n\x05\x65poch\x18\x01 \x01(\x03\x12\r\n\x05stage\x18\x02 \x01(\x05\x12\x11\n\tqueue_len\x18\x03 \x01(\x05\x12\x14\n\x0cnum_requests\x18\x04 \x01(\x05\x12\x13\n\x0b\x63\x61\x63he_bytes\x18\x05 \x01(\x03\x12\x14\n\x0c\x62usy_seconds\x18\x06 \x01(\x01\x12\x12\n\nsteps_done\x18\x07 \x01(\x03\x12\x16\n\x0euptime_seconds\x18\x08 \x01(\x01\x12\x14\n\x0c\x62\x61tches_done\x18\t \x01(\x03\"=\n\x0fGenerateRequest\x12\x12\n\nprompt_ids\x18\x01 \x03(\x03\x12\x16\n\x0emax_new_tokens\x18\x02 \x01(\x05\"C\n\rGenerateEvent\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0c\n\x04step\x18\x02 \x01(\x03\x12\x10\n\x08token_id\x18\x03 \x01(\x03*N\n\x04Kind\x12\x14\n\x10KIND_UNSPECIFIED\x10\x00\x12\x0b\n\x07PREFILL\x10\x01\x12\n\n\x06\x44\x45\x43ODE\x10\x02\x12\n\n\x06REPLAY\x10\x03\x12\x0b\n\x07RELEASE\x10\x04*g\n\x06Status\x12\x06\n\x02OK\x10\x00\x12\x08\n\x04\x42USY\x10\x01\x12\x10\n\x0cOUT_OF_ORDER\x10\x02\x12\x0f\n\x0bSTALE_EPOCH\x10\x03\x12\r\n\tDUPLICATE\x10\x04\x12\x0e\n\nCACHE_MISS\x10\x05\x12\t\n\x05\x45RROR\x10\x06\x32\x7f\n\x06Worker\x12\x32\n\x04Step\x12\x15.pipeline.StepRequest\x1a\x13.pipeline.StepReply\x12\x41\n\tHeartbeat\x12\x1a.pipeline.HeartbeatRequest\x1a\x18.pipeline.HeartbeatReply2O\n\x0b\x43oordinator\x12@\n\x08Generate\x12\x19.pipeline.GenerateRequest\x1a\x17.pipeline.GenerateEvent0\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'pipeline.rpc.pipeline_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_KIND']._serialized_start=752
-  _globals['_KIND']._serialized_end=830
-  _globals['_STATUS']._serialized_start=832
-  _globals['_STATUS']._serialized_end=935
+  _globals['_KIND']._serialized_start=774
+  _globals['_KIND']._serialized_end=852
+  _globals['_STATUS']._serialized_start=854
+  _globals['_STATUS']._serialized_end=957
   _globals['_TENSOR']._serialized_start=41
   _globals['_TENSOR']._serialized_end=93
   _globals['_STEPREQUEST']._serialized_start=96
@@ -44,13 +44,13 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_HEARTBEATREQUEST']._serialized_start=423
   _globals['_HEARTBEATREQUEST']._serialized_end=441
   _globals['_HEARTBEATREPLY']._serialized_start=444
-  _globals['_HEARTBEATREPLY']._serialized_end=618
-  _globals['_GENERATEREQUEST']._serialized_start=620
-  _globals['_GENERATEREQUEST']._serialized_end=681
-  _globals['_GENERATEEVENT']._serialized_start=683
-  _globals['_GENERATEEVENT']._serialized_end=750
-  _globals['_WORKER']._serialized_start=937
-  _globals['_WORKER']._serialized_end=1064
-  _globals['_COORDINATOR']._serialized_start=1066
-  _globals['_COORDINATOR']._serialized_end=1145
+  _globals['_HEARTBEATREPLY']._serialized_end=640
+  _globals['_GENERATEREQUEST']._serialized_start=642
+  _globals['_GENERATEREQUEST']._serialized_end=703
+  _globals['_GENERATEEVENT']._serialized_start=705
+  _globals['_GENERATEEVENT']._serialized_end=772
+  _globals['_WORKER']._serialized_start=959
+  _globals['_WORKER']._serialized_end=1086
+  _globals['_COORDINATOR']._serialized_start=1088
+  _globals['_COORDINATOR']._serialized_end=1167
 # @@protoc_insertion_point(module_scope)

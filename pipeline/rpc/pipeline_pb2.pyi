@@ -86,7 +86,7 @@ class HeartbeatRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class HeartbeatReply(_message.Message):
-    __slots__ = ("epoch", "stage", "queue_len", "num_requests", "cache_bytes", "busy_seconds", "steps_done", "uptime_seconds")
+    __slots__ = ("epoch", "stage", "queue_len", "num_requests", "cache_bytes", "busy_seconds", "steps_done", "uptime_seconds", "batches_done")
     EPOCH_FIELD_NUMBER: _ClassVar[int]
     STAGE_FIELD_NUMBER: _ClassVar[int]
     QUEUE_LEN_FIELD_NUMBER: _ClassVar[int]
@@ -95,6 +95,7 @@ class HeartbeatReply(_message.Message):
     BUSY_SECONDS_FIELD_NUMBER: _ClassVar[int]
     STEPS_DONE_FIELD_NUMBER: _ClassVar[int]
     UPTIME_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    BATCHES_DONE_FIELD_NUMBER: _ClassVar[int]
     epoch: int
     stage: int
     queue_len: int
@@ -103,7 +104,8 @@ class HeartbeatReply(_message.Message):
     busy_seconds: float
     steps_done: int
     uptime_seconds: float
-    def __init__(self, epoch: _Optional[int] = ..., stage: _Optional[int] = ..., queue_len: _Optional[int] = ..., num_requests: _Optional[int] = ..., cache_bytes: _Optional[int] = ..., busy_seconds: _Optional[float] = ..., steps_done: _Optional[int] = ..., uptime_seconds: _Optional[float] = ...) -> None: ...
+    batches_done: int
+    def __init__(self, epoch: _Optional[int] = ..., stage: _Optional[int] = ..., queue_len: _Optional[int] = ..., num_requests: _Optional[int] = ..., cache_bytes: _Optional[int] = ..., busy_seconds: _Optional[float] = ..., steps_done: _Optional[int] = ..., uptime_seconds: _Optional[float] = ..., batches_done: _Optional[int] = ...) -> None: ...
 
 class GenerateRequest(_message.Message):
     __slots__ = ("prompt_ids", "max_new_tokens")

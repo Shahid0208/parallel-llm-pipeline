@@ -446,6 +446,7 @@ def main() -> None:
     ap.add_argument("--b", help="address of Worker B (stage 2)")
     ap.add_argument("--threads", type=int, default=4, help="torch threads per spawned worker")
     ap.add_argument("--queue", type=int, default=8, help="input queue capacity of spawned workers")
+    ap.add_argument("--max-batch", type=int, default=1, help="micro-batching in spawned workers (1 = off)")
     ap.add_argument("--max-inflight", type=int, default=8, help="requests in flight before new ones are rejected")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s coord %(message)s")
@@ -454,7 +455,8 @@ def main() -> None:
     if args.spawn:
         from pipeline.supervisor import ROOT, WorkerProcess
 
-        supervisors = {s: WorkerProcess(s, threads=args.threads, queue=args.queue, log_dir=ROOT / "logs").start()
+        supervisors = {s: WorkerProcess(s, threads=args.threads, queue=args.queue, log_dir=ROOT / "logs",
+                                       max_batch=args.max_batch).start()
                        for s in (1, 2)}
         addr_a, addr_b = supervisors[1].address, supervisors[2].address
     elif args.a and args.b:

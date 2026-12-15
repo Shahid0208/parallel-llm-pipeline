@@ -15,6 +15,7 @@ Each worker:
 from __future__ import annotations
 
 import argparse
+import collections
 import logging
 import queue
 import signal
@@ -48,10 +49,12 @@ def pb_to_tensor(msg: pb.Tensor) -> torch.Tensor:
 
 
 class WorkerServicer(pb_grpc.WorkerServicer):
-    def __init__(self, stage: int, epoch: int, queue_cap: int = 8, idle_timeout_s: float = 120.0):
+    def __init__(self, stage: int, epoch: int, queue_cap: int = 8, idle_timeout_s: float = 120.0,
+                 max_batch: int = 1):
         self.stage_no = stage
         self.epoch = epoch
         self.queue_cap = queue_cap
+        self.max_batch = max_batch  # >1: run queued DECODE steps of different requests together (§6.8)
         self.model = Stage(stage)
         self.caches = CacheStore(len(self.model.layers), idle_timeout_s)
         self.expected_step: dict[str, int] = {}
@@ -67,6 +70,7 @@ class WorkerServicer(pb_grpc.WorkerServicer):
 
         self.busy_seconds = 0.0  # time inside the model (for worker idle time, E3)
         self.steps_done = 0
+        self.batches_done = 0  # model calls; steps_done / batches_done = mean batch size
         self.t_start = time.perf_counter()
 
         self._stop = threading.Event()
@@ -84,6 +88,7 @@ class WorkerServicer(pb_grpc.WorkerServicer):
             cache_bytes=self.caches.total_bytes(),
             busy_seconds=self.busy_seconds,
             steps_done=self.steps_done,
+            batches_done=self.batches_done,
             uptime_seconds=time.perf_counter() - self.t_start,
         )
 
@@ -102,19 +107,71 @@ class WorkerServicer(pb_grpc.WorkerServicer):
         return fut.result()
 
     def _compute_loop(self) -> None:
+        held: collections.deque = collections.deque()  # jobs taken off the queue but not batched
         while True:
-            fn, arg, fut, counted = self._jobs.get()
-            if fn is None:
+            job = held.popleft() if held else self._jobs.get()
+            if job[0] is None:
                 return
-            try:
-                fut.set_result(fn(arg))
-            except Exception as e:  # never let one bad request kill the worker
-                log.exception("job failed")
-                fut.set_result(self._reply(arg, pb.ERROR, detail=repr(e)) if arg is not None else None)
-            finally:
-                if counted:
-                    with self._pending_lock:
-                        self._pending -= 1
+            if self.max_batch > 1 and self._batchable(job):
+                batch, rids = [job], {job[1].request_id}
+                # Take whatever else is already waiting; never wait for more.
+                while len(batch) < self.max_batch:
+                    try:
+                        nxt = self._jobs.get_nowait()
+                    except queue.Empty:
+                        break
+                    if self._batchable(nxt) and nxt[1].request_id not in rids:
+                        batch.append(nxt)
+                        rids.add(nxt[1].request_id)
+                    else:
+                        held.append(nxt)
+                        if nxt[0] is None:
+                            break
+                if len(batch) > 1:
+                    self._finish(batch, self._run_batch)
+                    continue
+            self._finish([job], lambda jobs: [jobs[0][0](jobs[0][1])])
+
+    def _finish(self, jobs: list, run) -> None:
+        try:
+            results = run(jobs)
+        except Exception as e:  # never let one bad request kill the worker
+            log.exception("job failed")
+            results = [self._reply(j[1], pb.ERROR, detail=repr(e)) if j[1] is not None else None for j in jobs]
+        for (_, _, fut, counted), r in zip(jobs, results):
+            fut.set_result(r)
+            if counted:
+                with self._pending_lock:
+                    self._pending -= 1
+
+    def _batchable(self, job) -> bool:
+        """A DECODE that would run the model right now: next expected step, cache present."""
+        fn, req = job[0], job[1]
+        if fn != self._handle or req.kind != pb.DECODE:
+            return False
+        if self.expected_step.get(req.request_id) != req.step or self.caches.get(req.request_id) is None:
+            return False
+        if self.stage_no == 1:
+            return len(req.token_ids) == 1
+        return list(req.activations.shape) == [1, 1, 768] and req.activations.dtype == "float32"
+
+    def _run_batch(self, jobs: list) -> list[pb.StepReply]:
+        reqs = [j[1] for j in jobs]
+        caches = [self.caches.get(r.request_id) for r in reqs]
+        t0 = time.perf_counter()
+        if self.stage_no == 1:
+            outs = self.model.forward_batch([r.token_ids[0] for r in reqs], caches)
+            replies = [self._reply(r, pb.OK, activations=tensor_to_pb(h)) for r, h in zip(reqs, outs)]
+        else:
+            outs = self.model.forward_batch([pb_to_tensor(r.activations) for r in reqs], caches)
+            replies = [self._reply(r, pb.OK, next_token=greedy(lg)) for r, lg in zip(reqs, outs)]
+        self.busy_seconds += time.perf_counter() - t0
+        self.steps_done += len(reqs)
+        self.batches_done += 1
+        for r, reply in zip(reqs, replies):
+            self.expected_step[r.request_id] = r.step + 1
+            self.last_reply[r.request_id] = reply
+        return replies
 
     # ---- step logic (runs on the compute thread only) --------------------
 
@@ -175,6 +232,7 @@ class WorkerServicer(pb_grpc.WorkerServicer):
         finally:
             self.busy_seconds += time.perf_counter() - t0
             self.steps_done += 1
+            self.batches_done += 1
 
     def _compute_step(self, req: pb.StepRequest, cache) -> pb.StepReply:
         if self.stage_no == 1:
@@ -212,8 +270,9 @@ class WorkerServicer(pb_grpc.WorkerServicer):
         self._jobs.put((None, None, None, False))
 
 
-def serve(stage: int, port: int, epoch: int, queue_cap: int, idle_timeout_s: float, host: str = "0.0.0.0"):
-    servicer = WorkerServicer(stage, epoch, queue_cap, idle_timeout_s)
+def serve(stage: int, port: int, epoch: int, queue_cap: int, idle_timeout_s: float, host: str = "0.0.0.0",
+          max_batch: int = 1):
+    servicer = WorkerServicer(stage, epoch, queue_cap, idle_timeout_s, max_batch)
     # Handler threads: up to queue_cap wait on queued steps; the extra threads keep
     # heartbeats and BUSY replies flowing while the queue is full.
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=queue_cap + 8), options=GRPC_OPTIONS)
@@ -233,6 +292,7 @@ def main() -> None:
     ap.add_argument("--epoch", type=int, default=0)
     ap.add_argument("--queue", type=int, default=8, help="input queue capacity (BUSY beyond this)")
     ap.add_argument("--threads", type=int, default=4, help="torch intra-op threads")
+    ap.add_argument("--max-batch", type=int, default=1, help="micro-batching: decode steps per model call (1 = off)")
     ap.add_argument("--idle-timeout", type=float, default=120.0, help="seconds before an unused cache is evicted")
     args = ap.parse_args()
 
@@ -240,7 +300,8 @@ def main() -> None:
     torch.set_num_threads(args.threads)
 
     t0 = time.perf_counter()
-    server, servicer, port = serve(args.stage, args.port, args.epoch, args.queue, args.idle_timeout, args.host)
+    server, servicer, port = serve(args.stage, args.port, args.epoch, args.queue, args.idle_timeout, args.host,
+                                   args.max_batch)
     log.info("READY stage=%d port=%d epoch=%d (startup %.2fs)", args.stage, port, args.epoch, time.perf_counter() - t0)
 
     done = threading.Event()

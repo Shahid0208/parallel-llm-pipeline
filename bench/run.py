@@ -1,10 +1,9 @@
 """Benchmarks for the experiments in proposal §10. Raw rows go to bench/results/*.csv.
 
-    python -m bench.run all            # E1, E2, E4, E5, E6 (about 20 minutes)
+    python -m bench.run all            # E1-E6 (about 20 minutes)
     python -m bench.run e2 --reps 3    # one experiment
     python -m bench.run e1 --a hostA:50051 --b hostB:50052   # add the two-machine config to E1
 
-E3 (micro-batching) is added with Phase 7.
 """
 
 from __future__ import annotations
@@ -111,6 +110,39 @@ def e2(reps: int, levels=(1, 2, 4, 8), total_requests: int = 16) -> None:
                         busy_frac_A=busy[0], busy_frac_B=busy[1], busy_retries=coord.metrics.busy_retries,
                         correct=all(t == r["output_ids"] for t, r in zip(toks, batch)))
             print(f"  E2 concurrency {n} done")
+    out.close()
+
+
+# ---- E3: micro-batching -----------------------------------------------------------
+
+
+def e3(reps: int, levels=(4, 8), batch_sizes=(1, 4, 8), total_requests: int = 16) -> None:
+    """Same load as E2, with workers batching up to `max_batch` queued decode steps (1 = off)."""
+    recs = load_reference()
+    out = Writer("e3_microbatching")
+    for mb in batch_sizes:
+        with cluster(max_inflight=max(levels), max_batch=mb) as (coord, ws):
+            for n in levels:
+                for rep in range(reps):
+                    hb0 = [heartbeat(ws[s].address) for s in (1, 2)]
+                    coord.metrics.reset()
+                    batch = [recs[(rep * total_requests + i) % len(recs)] for i in range(total_requests)]
+                    t0 = time.perf_counter()
+                    with ThreadPoolExecutor(n) as pool:
+                        toks = list(pool.map(lambda r: coord.generate_all(r["prompt_ids"], N_TOKENS), batch))
+                    wall = time.perf_counter() - t0
+                    hb1 = [heartbeat(ws[s].address) for s in (1, 2)]
+                    gaps = [g for st in coord.metrics.requests.values() for g in st.inter_token]
+                    busy = [(y.busy_seconds - x.busy_seconds) / wall for x, y in zip(hb0, hb1)]
+                    size = [(y.steps_done - x.steps_done) / max(1, y.batches_done - x.batches_done)
+                            for x, y in zip(hb0, hb1)]
+                    out.row(max_batch=mb, concurrency=n, rep=rep, wall_s=wall,
+                            throughput_tok_s=total_requests * N_TOKENS / wall,
+                            tok_latency_mean_ms=mean(gaps) * 1e3, tok_latency_p95_ms=p95(gaps) * 1e3,
+                            idle_frac_A=1 - busy[0], idle_frac_B=1 - busy[1],
+                            mean_batch_A=size[0], mean_batch_B=size[1],
+                            correct=all(t == r["output_ids"] for t, r in zip(toks, batch)))
+                print(f"  E3 max_batch {mb}, concurrency {n} done")
     out.close()
 
 
@@ -245,13 +277,13 @@ def e6(reps: int, queues=(4, 8, 16), rate: float = 6.0, duration: float = 15.0, 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("experiment", choices=["all", "e1", "e2", "e4", "e5", "e6"])
+    ap.add_argument("experiment", choices=["all", "e1", "e2", "e3", "e4", "e5", "e6"])
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--a", help="Worker A address on another machine (E1 two-machine config)")
     ap.add_argument("--b", help="Worker B address on another machine")
     args = ap.parse_args()
     save_environment()
-    todo = ["e1", "e2", "e4", "e5", "e6"] if args.experiment == "all" else [args.experiment]
+    todo = ["e1", "e2", "e3", "e4", "e5", "e6"] if args.experiment == "all" else [args.experiment]
     for name in todo:
         t0 = time.perf_counter()
         print(f"{name.upper()} ...", flush=True)

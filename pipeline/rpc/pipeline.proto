@@ -59,6 +59,7 @@ message HeartbeatReply {
   double busy_seconds = 6;    // total time spent in model computation since start
   int64 steps_done = 7;       // model computations since start
   double uptime_seconds = 8;
+  int64 batches_done = 9;     // model calls; steps_done / batches_done = mean batch size
 }
 
 service Worker {

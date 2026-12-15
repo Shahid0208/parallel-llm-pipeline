@@ -47,7 +47,8 @@ class WorkerProcess:
     """One local worker process. `restart()` kills it and starts a new one with epoch + 1."""
 
     def __init__(self, stage: int, port: int | None = None, epoch: int = 0, queue: int = 8,
-                 threads: int = 4, idle_timeout: float = 120.0, log_dir: Path | None = None):
+                 threads: int = 4, idle_timeout: float = 120.0, log_dir: Path | None = None,
+                 max_batch: int = 1):
         self.stage = stage
         self.port = port or free_port()
         self.epoch = epoch
@@ -55,6 +56,7 @@ class WorkerProcess:
         self.threads = threads
         self.idle_timeout = idle_timeout
         self.log_dir = log_dir
+        self.max_batch = max_batch
         self.proc: subprocess.Popen | None = None
 
     @property
@@ -68,7 +70,8 @@ class WorkerProcess:
     def start(self, wait: bool = True) -> "WorkerProcess":
         cmd = [sys.executable, "-m", "pipeline.worker", "--stage", str(self.stage), "--port", str(self.port),
                "--host", "127.0.0.1", "--epoch", str(self.epoch), "--queue", str(self.queue),
-               "--threads", str(self.threads), "--idle-timeout", str(self.idle_timeout)]
+               "--threads", str(self.threads), "--idle-timeout", str(self.idle_timeout),
+               "--max-batch", str(self.max_batch)]
         out = subprocess.DEVNULL
         if self.log_dir:
             self.log_dir.mkdir(parents=True, exist_ok=True)

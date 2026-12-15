@@ -85,7 +85,7 @@ Measured on one 16-core laptop (CPU, 4 torch threads per worker):
 ## Phase 6: benchmarks (done)
 
 ```bash
-.venv/bin/python -m bench.run all     # E1, E2, E4, E5, E6, 5 runs each (~15 min)
+.venv/bin/python -m bench.run all     # E1–E6, 5 runs each (~20 min)
 .venv/bin/python -m bench.plot        # figures -> report/figures/, tables -> bench/results/summary.md
 # two machines for E1: start a worker on each, then
 .venv/bin/python -m bench.run e1 --a hostA:50051 --b hostB:50052
@@ -98,9 +98,23 @@ Raw rows are in `bench/results/*.csv`; the full tables are in
 |---|---|
 | E1 baseline vs pipeline | 17.9 ms/token single process → 24.6 ms/token over gRPC (+37 %); TTFT 24 → 42 ms |
 | E2 concurrency | 41 tok/s at 1 request → 56 tok/s at 2+; Worker B saturates (99 % busy), so latency grows linearly after that |
+| E3 micro-batching | at 8 requests: 60 → 119 tok/s and p95 142 → 83 ms with batching on (mean batch 3 at Worker B) |
 | E4 communication | 3,072 B of activations per decode step, 6,281 B on the wire (activations cross twice via the coordinator) |
 | E5 recovery | ~2.1 s client stall, almost all of it restarting the process; detection 12–24 ms, replay 55–82 ms |
 | E6 overload | 6 req/s offered vs ~3 req/s capacity: 39–50 % rejected in ~0.03 ms; bigger queue = fewer rejections but 4× the p95 latency; memory flat |
+
+## Phase 7: micro-batching (done)
+
+```bash
+.venv/bin/python -m pipeline.coordinator --spawn --max-batch 4
+```
+
+With `--max-batch N > 1`, a worker that takes a DECODE step from its queue also takes the other
+requests' DECODE steps already waiting there (up to N) and runs them as one forward pass. The
+linear layers and the LM head run once for the whole batch; attention runs per request against its
+own cache, so caches of different lengths need no padding. No protocol change: each request still
+sends its own messages, so batching saves compute, not per-message overhead. Batched decoding
+gives exactly the reference tokens (tested at batch 4, 8 and 20), and crash recovery is unchanged.
 
 ## Status
 
@@ -110,6 +124,6 @@ Raw rows are in `bench/results/*.csv`; the full tables are in
 - [x] Phase 3 – concurrency, step/epoch rules
 - [x] Phase 4 – heartbeats, restart, replay (tests 4, 5, 6)
 - [x] Phase 5 – bounded queues, backpressure (test 7)
-- [x] Phase 6 – benchmarks E1, E2, E4, E5, E6 (E3 needs Phase 7)
-- [ ] Phase 7 – micro-batching (stretch)
+- [x] Phase 6 – benchmarks E1–E6
+- [x] Phase 7 – micro-batching (stretch goal)
 - [ ] Phase 8 – report, demo

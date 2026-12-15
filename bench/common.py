@@ -39,9 +39,9 @@ def mean(xs: list[float]) -> float:
 
 
 @contextlib.contextmanager
-def cluster(queue: int = 8, threads: int = 4, max_inflight: int = 8, **coord_kw):
+def cluster(queue: int = 8, threads: int = 4, max_inflight: int = 8, max_batch: int = 1, **coord_kw):
     """Two local worker processes plus a coordinator that can restart them."""
-    ws = {s: WorkerProcess(s, queue=queue, threads=threads, log_dir=ROOT / "logs").start(wait=False) for s in (1, 2)}
+    ws = {s: WorkerProcess(s, queue=queue, threads=threads, max_batch=max_batch, log_dir=ROOT / "logs").start(wait=False) for s in (1, 2)}
     coord = None
     try:
         for w in ws.values():
